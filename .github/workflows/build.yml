@@ -3,6 +3,7 @@ name: build
 on:
   push:
     branches: [main, master]
+    tags: ['v*']
   pull_request:
     branches: [main, master]
   workflow_dispatch:
@@ -11,9 +12,13 @@ jobs:
   windows:
     name: Windows / .NET 8 x64
     runs-on: windows-2022
+    permissions:
+      contents: write
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v4
@@ -21,14 +26,27 @@ jobs:
           dotnet-version: '8.0.x'
 
       - name: Restore (win-x64)
-        run: dotnet restore AutoMate.csproj -r win-x64
+        run: dotnet restore ${{ github.event.repository.name }}.csproj -r win-x64
 
       - name: Publish (framework-dependent, win-x64)
-        run: dotnet publish AutoMate.csproj --no-restore -c Release -r win-x64 --self-contained false -o publish
+        run: dotnet publish ${{ github.event.repository.name }}.csproj --no-restore -c Release -r win-x64 --self-contained false -o publish
+
+      - name: Package
+        run: |
+          7z a ${{ github.event.repository.name }}-${{ github.ref_name }}-win64.zip publish/
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: automate-x64-release
+          name: ${{ github.event.repository.name }}-x64-release
           path: publish/
           if-no-files-found: warn
+
+      - name: Create Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v1
+        with:
+          files: ${{ github.event.repository.name }}-${{ github.ref_name }}-win64.zip
+          generate_release_notes: true
+          draft: false
+          prerelease: false
